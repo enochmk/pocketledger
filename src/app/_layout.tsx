@@ -14,7 +14,7 @@ import * as Capture from "expo-screen-capture";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { Context } from "../context";
-import { Book, format, initial } from "../ledger";
+import { Book, format, initial, upgradeBook } from "../ledger";
 import { lockSetting, read, setLock, write } from "../store";
 import { Fingerprint } from "lucide-react-native";
 import { Brand, Button, Fade, mint, purple } from "../ui";
@@ -24,6 +24,9 @@ export default function Layout() {
     [lock, L] = useState(false),
     [closed, C] = useState(false),
     [error, E] = useState("");
+  // Keep every screen — including Home cards — on the current wallet shape,
+  // even when a hot reload preserves an older in-memory book.
+  const book = b ? upgradeBook(b) : null;
   function save(next: Book) {
     write(next);
     set(next);
@@ -33,7 +36,7 @@ export default function Layout() {
       try {
         L(lockSetting());
         C(lockSetting());
-        set(read() ?? initial(true));
+        set(upgradeBook(read() ?? initial(true)));
       } catch (e) {
         E((e as Error).message);
       }
@@ -72,7 +75,7 @@ export default function Layout() {
       else E((e as Error).message);
     }
   }
-  if (loading || !b || closed)
+  if (loading || !book || closed)
     return (
       <View
         style={{
@@ -97,9 +100,9 @@ export default function Layout() {
   return (
     <Context.Provider
       value={{
-        b,
+        b: book,
         save,
-        show: b.masked ? () => "••••••" : format,
+        show: book.masked ? () => "••••••" : format,
         lock,
         toggle: authenticate,
       }}

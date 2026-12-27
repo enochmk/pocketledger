@@ -13,14 +13,40 @@ export type Entry = {
   created: number;
   void?: boolean;
 };
+export const walletIconKeys = [
+  "bank",
+  "cash",
+  "mobile",
+  "wallet",
+  "card",
+  "savings",
+  "coins",
+  "business",
+  "briefcase",
+  "store",
+  "receipt",
+  "trending",
+] as const;
+export type WalletIcon = (typeof walletIconKeys)[number];
+export const walletColorKeys = [
+  "indigo",
+  "emerald",
+  "ocean",
+  "amber",
+  "crimson",
+  "violet",
+  "rose",
+  "teal",
+] as const;
+export type WalletColor = (typeof walletColorKeys)[number];
 export type Wallet = {
   id: string;
   name: string;
   opening: number;
   date: string;
   archived?: boolean;
-  icon: number;
-  green?: boolean;
+  icon: WalletIcon;
+  color: WalletColor;
 };
 export type Budget = {
   category: string;
@@ -28,23 +54,19 @@ export type Budget = {
   limit: number;
   threshold: number;
 };
-export type Item = {
+export type ListItem = {
   id: string;
   name: string;
+  note: string;
   quantity: number;
-  estimate: number;
-  actual: number;
-  paid?: string;
+  amount: number;
+  done: boolean;
 };
-export type Subscription = {
+export type List = {
   id: string;
   name: string;
-  amount: number;
-  wallet: string;
-  date: string;
-  cycle: string;
-  category: string;
-  prices?: { date: string; amount: number }[];
+  created: number;
+  items: ListItem[];
 };
 export type Book = {
   version: 1;
@@ -53,9 +75,7 @@ export type Book = {
   history: Entry[];
   categories: string[];
   budgets: Budget[];
-  items: Item[];
-  template: Item[];
-  subs: Subscription[];
+  lists: List[];
   masked: boolean;
 };
 export const id = () =>
@@ -69,15 +89,6 @@ export function valid(date: string) {
     Number.isFinite(Date.parse(date)) &&
     iso(new Date(date)) === date
   );
-}
-export function advance(date: string, cycle: string) {
-  if (cycle === "Weekly") return shift(date, 7);
-  const d = new Date(date),
-    day = d.getUTCDate();
-  d.setUTCMonth(d.getUTCMonth() + (cycle === "Monthly" ? 1 : 12), 1);
-  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0));
-  d.setUTCDate(Math.min(day, last.getUTCDate()));
-  return iso(d);
 }
 export function range(period: string, end = iso()) {
   const d = new Date(end);
@@ -124,21 +135,21 @@ export const sources = [
   "Gifts",
   "Other",
 ];
+const walletSeeds: Pick<Wallet, "name" | "icon" | "color">[] = [
+  { name: "Bank", icon: "bank", color: "indigo" },
+  { name: "Cash", icon: "cash", color: "indigo" },
+  { name: "MTN MoMo", icon: "mobile", color: "amber" },
+  { name: "AirtelTigo Money", icon: "mobile", color: "ocean" },
+  { name: "Telecel Cash", icon: "mobile", color: "crimson" },
+];
 export const fees = "Financial Charges";
 export function initial(demo = false): Book {
   const date = shift(iso(), -90);
-  const wallets = [
-    "Bank",
-    "Cash",
-    "MTN MoMo",
-    "AirtelTigo Money",
-    "Telecel Cash",
-  ].map((name, icon) => ({
-    name,
-    icon,
-    id: String(icon),
+  const wallets: Wallet[] = walletSeeds.map((w, i) => ({
+    ...w,
+    id: String(i),
     date,
-    opening: demo ? [200000, 15000, 30000, 5000, 0][icon] : 0,
+    opening: demo ? [200000, 15000, 30000, 5000, 0][i] : 0,
   }));
   const categories = [
     "Food and Drinks",
@@ -186,10 +197,124 @@ export function initial(demo = false): Book {
     budgets: demo
       ? [{ category: "All", period: "Month", limit: 150000, threshold: 80 }]
       : [],
-    items: [],
-    template: [],
-    subs: [],
+    lists: [],
     masked: false,
+  };
+}
+const legacyIcons: Record<number, WalletIcon> = {
+  0: "bank",
+  1: "cash",
+  2: "mobile",
+  3: "mobile",
+  4: "mobile",
+  5: "wallet",
+};
+type StoredWallet = Omit<Wallet, "icon" | "color"> & {
+  icon?: WalletIcon | number;
+  color?: WalletColor;
+  green?: boolean;
+};
+function legacyColor(wallet: StoredWallet): WalletColor {
+  if (wallet.color && walletColorKeys.includes(wallet.color)) return wallet.color;
+  const n = wallet.name.toLowerCase();
+  if (n.includes("mtn")) return "amber";
+  if (n.includes("telecel")) return "crimson";
+  if (n.includes("airteltigo")) return "ocean";
+  return wallet.green ? "emerald" : "indigo";
+}
+type LegacyItem = {
+  id: string;
+  name: string;
+  quantity: number;
+  estimate: number;
+  actual: number;
+  paid?: string;
+};
+type LegacySubscription = {
+  id: string;
+  name: string;
+  amount: number;
+  date: string;
+  cycle: string;
+};
+type StoredBook = Omit<Book, "lists"> & {
+  lists?: List[];
+  items?: LegacyItem[];
+  template?: LegacyItem[];
+  subs?: LegacySubscription[];
+};
+function legacyListItem(item: LegacyItem, done: boolean): ListItem {
+  const quantity = item.quantity || 1;
+  return {
+    id: item.id,
+    name: item.name,
+    note: "",
+    quantity,
+    amount: done ? item.actual : item.estimate * quantity,
+    done,
+  };
+}
+function migrateLists(old: StoredBook): List[] {
+  const created = Date.now();
+  const lists: List[] = [];
+  if (old.items?.length)
+    lists.push({
+      id: "legacy-shopping",
+      name: "Shopping List",
+      created,
+      items: old.items.map((item) => legacyListItem(item, !!item.paid)),
+    });
+  if (old.template?.length)
+    lists.push({
+      id: "legacy-shopping-template",
+      name: "Shopping Template",
+      created,
+      items: old.template.map((item) => legacyListItem(item, false)),
+    });
+  if (old.subs?.length)
+    lists.push({
+      id: "legacy-subscriptions",
+      name: "Subscriptions",
+      created,
+      items: old.subs.map((sub) => ({
+        id: sub.id,
+        name: sub.name,
+        note: [sub.cycle, sub.date ? "due " + sub.date : ""]
+          .filter(Boolean)
+          .join(" · "),
+        quantity: 1,
+        amount: sub.amount,
+        done: false,
+      })),
+    });
+  return lists;
+}
+/** Fill icon/colour keys and migrate legacy shopping and subscription data. */
+export function upgradeBook(b: Book): Book {
+  const old = b as StoredBook;
+  const clean = { ...old };
+  delete clean.items;
+  delete clean.template;
+  delete clean.subs;
+  return {
+    ...(clean as Book),
+    wallets: b.wallets.map((wallet) => {
+      const old = wallet as StoredWallet;
+      const icon =
+        typeof old.icon === "number"
+          ? (legacyIcons[old.icon] ?? "wallet")
+          : old.icon && walletIconKeys.includes(old.icon)
+            ? old.icon
+            : "wallet";
+      const next: StoredWallet & Pick<Wallet, "icon" | "color"> = {
+        ...old,
+        icon,
+        color: legacyColor(old),
+      };
+      delete next.green;
+      return next;
+    }),
+    lists: Array.isArray(old.lists) ? old.lists : migrateLists(old),
   };
 }
 export function effect(e: Entry, w: string) {
@@ -259,26 +384,25 @@ export function post(b: Book, e: Entry, edit = false): Book {
   }
   if (e.kind === "Adjustment" && !e.note.trim())
     throw Error("Explain the adjustment.");
-  const linked = b.items.some((item) => item.paid === e.id);
-  if (
-    linked &&
-    old &&
-    !e.void &&
-    (old.amount !== e.amount || e.kind !== "Expense")
-  )
-    throw Error("Reverse this checkout and enter the corrected item costs.");
   const next = {
     ...b,
-    items:
-      linked && e.void
-        ? b.items.map((item) =>
-            item.paid === e.id ? { ...item, paid: undefined, actual: 0 } : item,
-          )
-        : b.items,
     records: [e, ...b.records.filter((r) => r.id !== e.id)],
     history: old ? [old, ...b.history] : b.history,
   };
   if (next.wallets.some((w) => w.archived && balance(next, w) !== 0))
     throw Error("Reopen the archived wallet first.");
   return next;
+}
+/** Delete a wallet and the records or history entries that reference it. */
+export function removeWallet(b: Book, walletId: string): Book {
+  return {
+    ...b,
+    wallets: b.wallets.filter((w) => w.id !== walletId),
+    records: b.records.filter(
+      (e) => e.wallet !== walletId && e.to !== walletId,
+    ),
+    history: b.history.filter(
+      (e) => e.wallet !== walletId && e.to !== walletId,
+    ),
+  };
 }

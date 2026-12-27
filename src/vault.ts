@@ -20,16 +20,13 @@ export function open(text: string, key: string): Book {
     const b = JSON.parse(new TextDecoder().decode(data));
     if (
       b.version !== 1 ||
-      ![
-        "wallets",
-        "records",
-        "history",
-        "categories",
-        "budgets",
-        "items",
-        "template",
-        "subs",
-      ].every((k) => Array.isArray(b[k]))
+      !["wallets", "records", "history", "categories", "budgets"].every((k) =>
+        Array.isArray(b[k]),
+      ) ||
+      !(
+        Array.isArray(b.lists) ||
+        ["items", "template", "subs"].every((k) => Array.isArray(b[k]))
+      )
     )
       throw Error();
     return b;
