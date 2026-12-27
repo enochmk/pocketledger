@@ -66,7 +66,11 @@ For work on Expo apps or Expo Services, start with the `expo-overview` skill. If
 
 ## Package skills
 
-No package skills are available.
+Before using or modifying a package listed below, read its relevant skill for package-specific guidance.
+
+| Package | Skill | Read |
+| --- | --- | --- |
+| expo-sqlite | expo-sqlite | [node_modules/expo-sqlite/skills/expo-sqlite/SKILL.md](node_modules/expo-sqlite/skills/expo-sqlite/SKILL.md) |
 
 Run `npx @expo/agent-cli skills:sync` after changing dependencies to refresh this index. Run `npx @expo/agent-cli skills:list` to see available package skills.
 
@@ -81,3 +85,10 @@ If an Expo tool, skill, or doc leaves you guessing, forces a workaround, or give
 Never include secrets or personal data. Show the user the message and get their consent before sending. If they decline, do not ask again this session.
 
 <!-- END EXPO AGENT CLI MANAGED BLOCK -->
+
+## PocketLedger engineering rules
+
+- Keep each component simple and reusable. Give it one responsibility and a small typed interface.
+- Follow the single responsibility principle across screens, persistence and domain services.
+- Follow DRY. Share controls, spacing, colour tokens and money formatting. Calculate balances and reports through the ledger service only.
+- Store GHS in integer pesewas. Test transfers, corrections, duplicate submissions and recovery with fictional data.
