@@ -1,8 +1,11 @@
-import { useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
+import Swipeable, {
+  type SwipeableMethods,
+} from "react-native-gesture-handler/ReanimatedSwipeable";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -17,14 +20,25 @@ import {
   Tag,
   Undo2,
   Banknote,
+  Briefcase,
+  Building2,
   Check,
   ChevronRight,
   Coins,
   Copy,
+  CreditCard,
   Landmark,
+  Receipt,
+  ReceiptText,
   RotateCcw,
+  SearchX,
   Smartphone,
+  Store,
+  Trash2,
+  TrendingUp,
   Wallet,
+  WalletCards,
+  type LucideIcon,
 } from "lucide-react-native";
 import { useBook, useQuickAdd, type QuickAddRequest } from "./context";
 import {
@@ -39,21 +53,28 @@ import {
   positive,
   post,
   range,
+  removeWallet,
   shift,
   sources,
   spend,
   valid,
   type Wallet as WalletType,
+  type WalletColor,
+  type WalletIcon,
 } from "./ledger";
+import { ConfirmDialog } from "./ConfirmDialog";
 import {
   AnimatedAmount,
   Button,
   categoryTint,
+  ColorPicker,
   colorForCategory,
   colors,
   DateField,
+  EmptyState,
   Field,
   go,
+  IconPicker,
   pale,
   Pick,
   prettyDate,
@@ -65,31 +86,74 @@ import {
   StepHeader,
   useAction,
   walletAccent,
+  walletColorOptions,
 } from "./ui";
-export const walletIcons = [
-  Landmark,
-  Banknote,
-  Smartphone,
-  Smartphone,
-  Smartphone,
-  Wallet,
+export const walletIconOptions: {
+  key: WalletIcon;
+  label: string;
+  Icon: LucideIcon;
+}[] = [
+  { key: "bank", label: "Bank", Icon: Landmark },
+  { key: "cash", label: "Cash", Icon: Banknote },
+  { key: "mobile", label: "Mobile money", Icon: Smartphone },
+  { key: "wallet", label: "Wallet", Icon: Wallet },
+  { key: "card", label: "Card", Icon: CreditCard },
+  { key: "savings", label: "Savings", Icon: PiggyBank },
+  { key: "coins", label: "Coins", Icon: Coins },
+  { key: "business", label: "Business", Icon: Building2 },
+  { key: "briefcase", label: "Work", Icon: Briefcase },
+  { key: "store", label: "Store", Icon: Store },
+  { key: "receipt", label: "Bills", Icon: Receipt },
+  { key: "trending", label: "Investment", Icon: TrendingUp },
 ];
+const walletIconMap: Record<WalletIcon, LucideIcon> = {
+  bank: Landmark,
+  cash: Banknote,
+  mobile: Smartphone,
+  wallet: Wallet,
+  card: CreditCard,
+  savings: PiggyBank,
+  coins: Coins,
+  business: Building2,
+  briefcase: Briefcase,
+  store: Store,
+  receipt: Receipt,
+  trending: TrendingUp,
+};
+function walletType(w: Pick<WalletType, "icon">) {
+  return (
+    walletIconOptions.find((option) => option.key === w.icon)?.label ?? "Wallet"
+  );
+}
 export function List({
   rows,
   limit,
   wallet,
   history = false,
+  empty,
 }: {
   rows: Entry[];
   limit?: number;
   wallet?: string;
   history?: boolean;
+  empty?: ReactNode;
 }) {
   const { b, show } = useBook();
   const name = (key: string) => b.wallets.find((w) => w.id === key)?.name;
+  if (!rows.length)
+    return (
+      <>
+        {empty ?? (
+          <EmptyState
+            icon={ReceiptText}
+            title="No records yet"
+            description="Records you add will show up here."
+          />
+        )}
+      </>
+    );
   return (
     <View style={s.card}>
-      {!rows.length && <Text style={s.sub}>No records here yet.</Text>}
       {[...rows]
         .sort(
           (a, b) =>
@@ -146,6 +210,7 @@ export function List({
 }
 export function Records() {
   const { b } = useBook(),
+    openAdd = useQuickAdd(),
     p = useLocalSearchParams<Record<string, string>>();
   const [q, Q] = useState(""),
     [type, T] = useState(p.type || "All"),
@@ -154,6 +219,15 @@ export function Records() {
     [a, A] = useState(p.start || ""),
     [z, Z] = useState(p.end || ""),
     [filters, F] = useState(false);
+  const anyRecords = b.records.some((e) => !e.void);
+  const filtering = !!(
+    q ||
+    type !== "All" ||
+    w !== "All" ||
+    c !== "All" ||
+    a ||
+    z
+  );
   const rows = b.records.filter(
     (e) =>
       !e.void &&
@@ -170,6 +244,24 @@ export function Records() {
         .toLowerCase()
         .includes(q.toLowerCase()),
   );
+  function clearFilters() {
+    Q("");
+    T("All");
+    W("All");
+    C("All");
+    A("");
+    Z("");
+  }
+  if (!anyRecords)
+    return (
+      <EmptyState
+        icon={ReceiptText}
+        title="No records yet"
+        description="Add your first expense, income or transfer to start building your ledger."
+        actionLabel="Add your first record"
+        onAction={() => openAdd()}
+      />
+    );
   return (
     <>
       <Field
@@ -206,22 +298,31 @@ export function Records() {
           <DateField label="Through" value={z} set={Z} allowEmpty maximum={iso()} minimum={a || undefined} />
         </>
       )}
-      {(q || type !== "All" || w !== "All" || c !== "All" || a || z) && (
+      {filtering && !!rows.length && (
         <Button
           light
           icon={RotateCcw}
           title="Clear filters"
-          onPress={() => {
-            Q("");
-            T("All");
-            W("All");
-            C("All");
-            A("");
-            Z("");
-          }}
+          onPress={clearFilters}
         />
       )}
-      <List rows={rows} />
+      <List
+        rows={rows}
+        empty={
+          <EmptyState
+            icon={SearchX}
+            title="No matching records"
+            description={
+              q.trim()
+                ? `Nothing matches “${q.trim()}” with the current filters. Try another search or clear the filters.`
+                : "No records match the selected filters. Clear them to see all of your activity."
+            }
+            actionLabel="Clear filters"
+            actionIcon={RotateCcw}
+            onAction={clearFilters}
+          />
+        }
+      />
     </>
   );
 }
@@ -312,6 +413,19 @@ export function Add({
     save(post(b, e, !!params.edit));
     finish();
   }
+  if (!active(b).length)
+    return (
+      <EmptyState
+        icon={WalletCards}
+        title="Add a wallet first"
+        description="Every record belongs to a wallet. Create one to start tracking money."
+        actionLabel="New wallet"
+        onAction={() => {
+          onSaved?.();
+          go("Wallet");
+        }}
+      />
+    );
   return (
     <>
       {stepped && (
@@ -498,26 +612,150 @@ export function Add({
     </>
   );
 }
-export function Wallets() {
+function SwipeableWalletRow({
+  w,
+  onDelete,
+  onOpen,
+  onClose,
+}: {
+  w: WalletType;
+  onDelete: (w: WalletType) => void;
+  onOpen: (methods: SwipeableMethods) => void;
+  onClose: (methods: SwipeableMethods) => void;
+}) {
   const { b, show } = useBook();
+  const swipeable = useRef<SwipeableMethods | null>(null);
+  return (
+    <Swipeable
+      ref={swipeable}
+      friction={1.5}
+      rightThreshold={40}
+      overshootRight={false}
+      childrenContainerStyle={{ backgroundColor: colors.background }}
+      onSwipeableOpen={() => {
+        if (swipeable.current) onOpen(swipeable.current);
+      }}
+      onSwipeableClose={() => {
+        if (swipeable.current) onClose(swipeable.current);
+      }}
+      renderRightActions={(_progress, _translation, methods) => (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={"Delete " + w.name}
+          onPress={() => {
+            methods.close();
+            onDelete(w);
+          }}
+          style={({ pressed }) => ({
+            width: 88,
+            marginLeft: 8,
+            borderRadius: 16,
+            backgroundColor: colors.statusDanger,
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 3,
+            opacity: pressed ? 0.75 : 1,
+          })}
+        >
+          <Trash2 color="white" size={19} />
+          <Text style={{ color: "white", fontWeight: "700", fontSize: 12 }}>
+            Delete
+          </Text>
+        </Pressable>
+      )}
+    >
+      <Row
+        icon={walletIconMap[w.icon] || Wallet}
+        tint={walletAccent(w)[0]}
+        title={w.name}
+        sub={w.archived ? "Archived" : w.date}
+        right={show(balance(b, w))}
+        onPress={() => go("WalletDetail", { id: w.id })}
+        actions={[{ name: "delete", label: "Delete wallet" }]}
+        onAction={(name) => name === "delete" && onDelete(w)}
+      />
+    </Swipeable>
+  );
+}
+export function Wallets() {
+  const { b, save, show } = useBook();
+  const [pendingDelete, setPendingDelete] = useState<WalletType | null>(null);
+  const openSwipeable = useRef<SwipeableMethods | null>(null);
+  if (!b.wallets.length)
+    return (
+      <EmptyState
+        icon={WalletCards}
+        title="No wallets yet"
+        description="Add a bank account, cash or mobile money wallet to start tracking your balances."
+        actionLabel="New wallet"
+        onAction={() => go("Wallet")}
+      />
+    );
+  const linkedCount = pendingDelete
+    ? b.records.filter(
+        (e) => e.wallet === pendingDelete.id || e.to === pendingDelete.id,
+      ).length
+    : 0;
+  const pendingBalance = pendingDelete ? balance(b, pendingDelete) : 0;
+  function askDelete(w: WalletType) {
+    openSwipeable.current?.close();
+    openSwipeable.current = null;
+    setPendingDelete(w);
+  }
+  function confirmDelete() {
+    if (!pendingDelete) return;
+    save(removeWallet(b, pendingDelete.id));
+    setPendingDelete(null);
+  }
+  const message = pendingDelete
+    ? [
+        linkedCount
+          ? "This also deletes " +
+            linkedCount +
+            " linked " +
+            (linkedCount === 1 ? "record" : "records") +
+            "."
+          : "The wallet will be removed from your ledger.",
+        pendingBalance
+          ? "Its balance of " +
+            show(pendingBalance) +
+            " will be removed from your total."
+          : "",
+        "This cannot be undone.",
+      ]
+        .filter(Boolean)
+        .join(" ")
+    : "";
   return (
     <>
       <Button icon={Plus} title="New wallet" onPress={() => go("Wallet")} />
       {b.wallets.map((w) => (
-        <Row
+        <SwipeableWalletRow
           key={w.id}
-          icon={walletIcons[w.icon]}
-          green={w.green}
-          title={w.name}
-          sub={w.archived ? "Archived" : w.date}
-          right={show(balance(b, w))}
-          onPress={() => go("WalletDetail", { id: w.id })}
+          w={w}
+          onDelete={askDelete}
+          onOpen={(methods) => {
+            if (openSwipeable.current && openSwipeable.current !== methods)
+              openSwipeable.current.close();
+            openSwipeable.current = methods;
+          }}
+          onClose={(methods) => {
+            if (openSwipeable.current === methods) openSwipeable.current = null;
+          }}
         />
       ))}
+      <ConfirmDialog
+        visible={!!pendingDelete}
+        title={"Delete " + (pendingDelete?.name ?? "wallet") + "?"}
+        message={message}
+        confirmLabel="Delete wallet"
+        destructive
+        onConfirm={confirmDelete}
+        onCancel={() => setPendingDelete(null)}
+      />
     </>
   );
 }
-const walletTypes = ["Bank", "Cash", "Mobile money", "Mobile money", "Mobile money", "Wallet"];
 /** First-class wallet card: gradient, balance, this-month flow, quick-add. */
 export function WalletCard({ w }: { w: WalletType }) {
   const { b, show } = useBook(),
@@ -538,7 +776,7 @@ export function WalletCard({ w }: { w: WalletType }) {
       const v = effect(e, w.id);
       return n + (v < 0 ? -v : 0);
     }, 0);
-  const Icon = walletIcons[w.icon] || Wallet;
+  const Icon = walletIconMap[w.icon] || Wallet;
   return (
     <Pressable
       accessibilityLabel={w.name + " wallet"}
@@ -585,7 +823,7 @@ export function WalletCard({ w }: { w: WalletType }) {
                 {w.name}
               </Text>
               <Text style={{ color: "#FFFFFFCC", fontSize: 12 }}>
-                {walletTypes[w.icon] || "Wallet"}
+                {walletType(w)}
                 {w.archived ? " · Archived" : ""}
               </Text>
             </View>
@@ -679,7 +917,16 @@ export function WalletDetail() {
     w = b.wallets.find((x) => x.id === p.id),
     openAdd = useQuickAdd();
   if (!w)
-    return <Text style={s.sub}>This wallet could not be found.</Text>;
+    return (
+      <EmptyState
+        icon={WalletCards}
+        title="Wallet not found"
+        description="This wallet may have been removed, or the link is out of date."
+        actionLabel="View wallets"
+        actionIcon={ChevronRight}
+        onAction={() => go("Wallets")}
+      />
+    );
   const { start, end } = range("Month");
   const rows = b.records.filter(
     (e) => !e.void && (e.wallet === w.id || e.to === w.id),
@@ -693,7 +940,7 @@ export function WalletDetail() {
     const v = effect(e, w.id);
     return n + (v < 0 ? -v : 0);
   }, 0);
-  const Icon = walletIcons[w.icon] || Wallet;
+  const Icon = walletIconMap[w.icon] || Wallet;
   const actions = [
     { label: "Spend", kind: "Expense" },
     { label: "Add money", kind: "Income" },
@@ -774,7 +1021,25 @@ export function WalletDetail() {
       </View>
       <BalanceSparkline w={w} />
       <Section title="Statement" />
-      <List rows={rows} wallet={w.id} />
+      <List
+        rows={rows}
+        wallet={w.id}
+        empty={
+          <EmptyState
+            icon={ReceiptText}
+            title="No transactions yet"
+            description={
+              w.archived
+                ? "This archived wallet has no recorded transactions."
+                : "Add money, record a purchase or make a transfer to see it in this statement."
+            }
+            actionLabel={w.archived ? undefined : "Add record"}
+            onAction={
+              w.archived ? undefined : () => openAdd({ wallet: w.id })
+            }
+          />
+        }
+      />
     </>
   );
 }
@@ -782,31 +1047,23 @@ export function WalletForm() {
   const { b, save, show } = useBook(),
     p = useLocalSearchParams<{ id: string }>(),
     w = b.wallets.find((x) => x.id === p.id),
-    { run, error } = useAction();
-  const icons = ["Bank", "Cash", "Mobile", "Wallet"];
-  const [icon, I] = useState(
-      icons[w?.icon === 5 ? 3 : Math.min(w?.icon ?? 5, 2)],
-    ),
-    [color, U] = useState(w?.green ? "Mint" : "Indigo");
-  const appearance = {
-    icon: icon === "Wallet" ? 5 : icons.indexOf(icon),
-    green: color === "Mint",
-  };
-  const [name, N] = useState(w?.name || ""),
-    [opening, O] = useState(String((w?.opening || 0) / 100)),
-    [date, D] = useState(w?.date || iso()),
-    [actual, A] = useState(""),
-    [wStep, setWStep] = useState(0);
+    { run, error } = useAction(),
+    openAdd = useQuickAdd();
+  const [icon, I] = useState<WalletIcon>(w?.icon ?? "wallet"),
+    [color, U] = useState<WalletColor>(w?.color ?? "indigo"),
+    [name, N] = useState(w?.name || ""),
+    [opening, O] = useState(w ? String(w.opening / 100) : "0"),
+    [actual, A] = useState("");
   function submit(archive = false) {
+    const trimmed = name.trim();
     if (
-      !name.trim() ||
-      name.trim() === "All" ||
-      b.wallets.some((x) => x.id !== w?.id && x.name === name.trim())
+      !trimmed ||
+      trimmed === "All" ||
+      b.wallets.some((x) => x.id !== w?.id && x.name === trimmed)
     )
       throw Error("Give this wallet a unique name.");
+    const date = w?.date || iso();
     if (!valid(date) || date > iso()) throw Error("Check opening date.");
-    if (archive && w && !w.archived && b.subs.some((x) => x.wallet === w.id))
-      throw Error("Move subscriptions to another wallet first.");
     if (
       archive &&
       w &&
@@ -819,16 +1076,18 @@ export function WalletForm() {
     const next = w
       ? {
           ...w,
-          ...appearance,
-          name: name.trim(),
+          icon,
+          color,
+          name: trimmed,
           archived: archive ? !w.archived : w.archived,
         }
       : {
           id: id(),
-          name: name.trim(),
+          name: trimmed,
           date,
           opening: money(opening, true),
-          ...appearance,
+          icon,
+          color,
         };
     save({
       ...b,
@@ -847,38 +1106,6 @@ export function WalletForm() {
       : null;
   return (
     <>
-      {!w && (
-        <StepHeader
-          step={wStep}
-          titles={["Name & appearance", "Opening balance"]}
-        />
-      )}
-      {!w && wStep === 1 ? (
-        <>
-          <Button
-            light
-            icon={ArrowLeft}
-            title="Back to name & appearance"
-            onPress={() => setWStep(0)}
-          />
-          <Field
-            label="Opening balance"
-            placeholder="0.00"
-            icon={PiggyBank}
-            numeric
-            value={opening}
-            set={O}
-          />
-          <DateField label="Opening date" value={date} set={D} maximum={iso()} />
-          {error}
-          <Button
-            icon={Check}
-            title="Save wallet"
-            onPress={() => run(() => submit())}
-          />
-        </>
-      ) : (
-        <>
       <Field
         label="Wallet name"
         placeholder="e.g. Savings account"
@@ -886,34 +1113,36 @@ export function WalletForm() {
         value={name}
         set={N}
       />
-      <Pick options={icons} value={icon} set={I} />
-      <Pick options={["Indigo", "Mint"]} value={color} set={U} />
-      {w && <Row title="Balance" right={show(balance(b, w))} />}
-      {error}
-      {!w ? (
-        <Button
-          icon={ChevronRight}
-          title="Continue"
-          onPress={() =>
-            run(() => {
-              const n = name.trim();
-              if (!n || n === "All")
-                throw Error("Give this wallet a unique name.");
-              if (b.wallets.some((x) => x.name === n))
-                throw Error("Give this wallet a unique name.");
-              setWStep(1);
-            })
-          }
-        />
+      {w ? (
+        <Row title="Balance" right={show(balance(b, w))} />
       ) : (
-        <Button
-          icon={Check}
-          title="Save wallet"
-          onPress={() => run(() => submit())}
+        <Field
+          label="Amount (GHS)"
+          placeholder="0.00"
+          icon={PiggyBank}
+          numeric
+          value={opening}
+          set={O}
         />
       )}
-        </>
-      )}
+      <IconPicker
+        label="Icon"
+        options={walletIconOptions}
+        value={icon}
+        set={I}
+      />
+      <ColorPicker
+        label="Color"
+        options={walletColorOptions}
+        value={color}
+        set={U}
+      />
+      {error}
+      <Button
+        icon={Check}
+        title="Save wallet"
+        onPress={() => run(() => submit())}
+      />
       {w && (
         <>
           <Button
@@ -955,6 +1184,21 @@ export function WalletForm() {
               (e) => !e.void && (e.wallet === w.id || e.to === w.id),
             )}
             wallet={w.id}
+            empty={
+              <EmptyState
+                icon={ReceiptText}
+                title="No transactions yet"
+                description={
+                  w.archived
+                    ? "This archived wallet has no recorded transactions."
+                    : "Add money, record a purchase or make a transfer to see it in this statement."
+                }
+                actionLabel={w.archived ? undefined : "Add record"}
+                onAction={
+                  w.archived ? undefined : () => openAdd({ wallet: w.id })
+                }
+              />
+            }
           />
         </>
       )}
