@@ -1,14 +1,16 @@
 import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import {
-  Bell,
+  ChartColumn,
   Eye,
   EyeOff,
   ArrowUpRight,
   ArrowDownLeft,
   ChevronRight,
+  ReceiptText,
+  WalletCards,
 } from "lucide-react-native";
-import { useBook } from "./context";
+import { useBook, useQuickAdd } from "./context";
 import {
   active,
   iso,
@@ -21,8 +23,8 @@ import {
 import {
   AnimatedAmount,
   colorForCategory,
-  colors,
   DateField,
+  EmptyState,
   go,
   mint,
   pale,
@@ -30,14 +32,16 @@ import {
   Row,
   s,
   Section,
+  Segmented,
+  Slide,
   prettyDate,
-  Select,
 } from "./ui";
 import { CategoryDonut, FlowDonut } from "./charts";
 import { List, WalletCard } from "./Records";
 import { useLocalSearchParams } from "expo-router";
 export function Home() {
   const { b, show, save } = useBook(),
+    openAdd = useQuickAdd(),
     [period, P] = useState("Month");
   const { start, end } = range(period),
     { income, expenses } = report(b, start, end);
@@ -123,62 +127,70 @@ export function Home() {
           })}
         </View>
       </View>
-      {!!b.subs.length && (
-        <View style={s.card}>
-          <Row
-            icon={Bell}
-            tint={colors.statusWarning}
-            title="Upcoming renewals"
-            sub={
-              b.subs.length +
-              (b.subs.length === 1 ? " subscription" : " subscriptions") +
-              " · next due " +
-              prettyDate([...b.subs].sort((a, z) => a.date.localeCompare(z.date))[0].date)
-            }
-            onPress={() => go("Subscriptions")}
-          />
-        </View>
-      )}
       <Section
         title="Spending"
         action="View report"
         onPress={() => go("Reports", { period })}
       />
-      <Select
+      <Segmented
         label="Period"
         options={["Day", "Week", "Month"]}
         value={period}
         set={P}
       />
-      <FlowDonut
-        income={income}
-        expenses={expenses}
-        onIncome={() => go("Records", { start, end, type: "Income" })}
-        onExpense={() => go("Records", { start, end, type: "Spending" })}
-      />
-      <Trend />
+      <Slide value={period} options={["Day", "Week", "Month"]}>
+        <FlowDonut
+          income={income}
+          expenses={expenses}
+          onIncome={() => go("Records", { start, end, type: "Income" })}
+          onExpense={() => go("Records", { start, end, type: "Spending" })}
+        />
+        <Trend />
+      </Slide>
       <Section
         title="My wallets"
         action="Manage"
         onPress={() => go("Wallets")}
       />
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        snapToInterval={286}
-        decelerationRate="fast"
-        contentContainerStyle={{ paddingRight: 4 }}
-      >
-        {active(b).map((w) => (
-          <WalletCard key={w.id} w={w} />
-        ))}
-      </ScrollView>
+      {active(b).length ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          snapToInterval={286}
+          decelerationRate="fast"
+          contentContainerStyle={{ paddingRight: 4 }}
+        >
+          {active(b).map((w) => (
+            <WalletCard key={w.id} w={w} />
+          ))}
+        </ScrollView>
+      ) : (
+        <EmptyState
+          icon={WalletCards}
+          title="No wallets yet"
+          description="Create a wallet to see your balances here."
+          actionLabel="New wallet"
+          onAction={() => go("Wallet")}
+        />
+      )}
       <Section
         title="Recent activity"
         action="See all"
         onPress={() => go("Records")}
       />
-      <List rows={b.records.filter((e) => !e.void)} limit={4} />
+      <List
+        rows={b.records.filter((e) => !e.void)}
+        limit={4}
+        empty={
+          <EmptyState
+            icon={ReceiptText}
+            title="No activity yet"
+            description="Add your first expense, income or transfer to see it here."
+            actionLabel="Add your first record"
+            onAction={() => openAdd()}
+          />
+        }
+      />
     </>
   );
 }
@@ -229,6 +241,7 @@ function Trend() {
 }
 export function Reports() {
   const { b, show } = useBook(),
+    openAdd = useQuickAdd(),
     params = useLocalSearchParams<{ period: string }>(),
     [p, P] = useState(params.period || "Month"),
     [a, A] = useState(range("Month").start),
@@ -236,7 +249,7 @@ export function Reports() {
   const custom = p === "Custom";
   const controls = (
     <>
-      <Select
+      <Segmented
         label="Period"
         options={["Day", "Week", "Month", "Custom"]}
         value={p}
@@ -271,78 +284,111 @@ export function Reports() {
   return (
     <>
       {controls}
-      <Text style={s.bold}>
-        {prettyDate(start)} – {prettyDate(end)}
-      </Text>
-      <View style={s.card}>
-        {Object.entries({
-          "Opening balance": total(b, shift(start, -1)),
-          Income: r.income,
-          Spending: r.expenses,
-          "Transfer fees": r.charges,
-          "Net cash flow": r.net,
-          "Daily average": Math.round(
-            r.expenses / (1 + (Date.parse(end) - Date.parse(start)) / 86400000),
-          ),
-          "Closing balance": total(b, end),
-        }).map(([title, v]) => (
-          <Row
-            key={title}
-            title={title}
-            right={show(v)}
-            onPress={() =>
-              go("Records", {
-                start,
-                end,
-                type: ["Income", "Spending", "Transfer fees"].includes(title)
-                  ? title
-                  : "All",
-              })
+      <Slide value={p} options={["Day", "Week", "Month", "Custom"]}>
+        <Text style={s.bold}>
+          {prettyDate(start)} – {prettyDate(end)}
+        </Text>
+        <View style={s.card}>
+          {Object.entries({
+            "Opening balance": total(b, shift(start, -1)),
+            Income: r.income,
+            Spending: r.expenses,
+            "Transfer fees": r.charges,
+            "Net cash flow": r.net,
+            "Daily average": Math.round(
+              r.expenses /
+                (1 + (Date.parse(end) - Date.parse(start)) / 86400000),
+            ),
+            "Closing balance": total(b, end),
+          }).map(([title, v]) => (
+            <Row
+              key={title}
+              title={title}
+              right={show(v)}
+              onPress={() =>
+                go("Records", {
+                  start,
+                  end,
+                  type: ["Income", "Spending", "Transfer fees"].includes(title)
+                    ? title
+                    : "All",
+                })
+              }
+            />
+          ))}
+        </View>
+        {r.rows.length === 0 ? (
+          <EmptyState
+            icon={ChartColumn}
+            title="No activity in this period"
+            description={
+              "There are no records between " +
+              prettyDate(start) +
+              " and " +
+              prettyDate(end) +
+              ". Add a record or choose another period."
             }
+            actionLabel="Add record"
+            onAction={() => openAdd()}
           />
-        ))}
-      </View>
-      <Section title="Spending change" />
-      <Row
-        title={
-          show(diff) +
-          (before
-            ? " (" + Math.round((diff * 100) / before) + "%)"
-            : " · No prior spending")
-        }
-        sub={
-          "Compared with " + prettyDate(previous) + " – " + prettyDate(priorEnd)
-        }
-        icon={ChevronRight}
-        onPress={() =>
-          go("Records", { start: previous, end: priorEnd, type: "Spending" })
-        }
-      />
-      <Section title="By category" />
-      <CategoryDonut
-        items={b.categories.map((c) => ({
-          name: c,
-          value: report(b, start, end, c).expenses,
-        }))}
-        onSelect={(c) =>
-          c !== "Other" &&
-          go("Records", { start, end, category: c, type: "Spending" })
-        }
-      />
-      {b.categories.map((c) => {
-        const n = report(b, start, end, c).expenses;
-        return n ? (
-          <Row
-            key={c}
-            dot={colorForCategory(c)}
-            title={c}
-            right={show(n)}
-            onPress={() =>
-              go("Records", { start, end, category: c, type: "Spending" })
-            }
-          />
-        ) : null;
-      })}
+        ) : (
+          <>
+            <Section title="Spending change" />
+            <Row
+              title={
+                show(diff) +
+                (before
+                  ? " (" + Math.round((diff * 100) / before) + "%)"
+                  : " · No prior spending")
+              }
+              sub={
+                "Compared with " +
+                prettyDate(previous) +
+                " – " +
+                prettyDate(priorEnd)
+              }
+              icon={ChevronRight}
+              onPress={() =>
+                go("Records", {
+                  start: previous,
+                  end: priorEnd,
+                  type: "Spending",
+                })
+              }
+            />
+            <Section title="By category" />
+            <CategoryDonut
+              items={b.categories.map((c) => ({
+                name: c,
+                value: report(b, start, end, c).expenses,
+              }))}
+              onSelect={(c) =>
+                c !== "Other" &&
+                go("Records", { start, end, category: c, type: "Spending" })
+              }
+            />
+            {b.categories.map((c) => {
+              const n = report(b, start, end, c).expenses;
+              return n ? (
+                <Row
+                  key={c}
+                  dot={colorForCategory(c)}
+                  title={c}
+                  right={show(n)}
+                  onPress={() =>
+                    go("Records", {
+                      start,
+                      end,
+                      category: c,
+                      type: "Spending",
+                    })
+                  }
+                />
+              ) : null;
+            })}
+          </>
+        )}
+      </Slide>
     </>
   );
 }
