@@ -1,6 +1,6 @@
 # PocketLedger
 
-**An offline-first personal finance app for tracking bank, cash and mobile money wallets, spending, budgets and subscriptions — built with Expo and React Native.**
+**An offline-first personal finance app for tracking bank, cash and mobile money wallets, spending, budgets and custom lists — built with Expo and React Native.**
 
 Developed by [EnochMK](https://github.com/enochmk).
 
@@ -14,8 +14,7 @@ Developed by [EnochMK](https://github.com/enochmk).
 - **Records** — add expenses, income, transfers (with optional fees) and adjustments. Search, filter, edit, duplicate or reverse records, with previous versions kept as history.
 - **Spending overview** — day, week and month spending charts, category breakdowns, trends and period comparisons. Hide balances with one tap.
 - **Budgets** — set spending limits per category with an optional warning threshold, and see remaining or overspent amounts alongside the contributing transactions.
-- **Shopping lists** — plan items with quantities and estimated prices, record actual prices, confirm purchases as expenses, and reuse weekly templates.
-- **Subscriptions** — track renewal dates, billing cycles and price history, with upcoming renewals listed and confirm, skip or cancel actions.
+- **Custom lists** — create your own lists, such as a shopping list, subscription list or recreational list. Add items with optional quantities, amounts and details, tick items off and delete lists you no longer need.
 - **Labels and categories** — custom labels and editable categories that keep past records intact.
 - **Privacy** — encrypted on-device storage, optional device authentication on Android, and encrypted backups split between a backup payload and a recovery key.
 - **Ghana cedis by default** — amounts are stored as integer pesewas and shown in GHS (GH₵).
@@ -72,7 +71,8 @@ src/
   app/            Expo Router screens and layout
   Home.tsx        Home and reports
   Records.tsx     Records, Add form and wallet screens
-  Plans.tsx       Budgets, shopping lists and subscriptions
+  Plans.tsx       Budgets
+  Lists.tsx       Custom user-created lists
   More.tsx        Info, settings and backup
   ledger.ts       Domain model, balances and report calculations
   vault.ts        Backup and snapshot encryption

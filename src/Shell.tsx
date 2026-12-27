@@ -39,7 +39,8 @@ import {
   WalletDetail,
   WalletForm,
 } from "./Records";
-import { Budget, Shopping, Subscriptions } from "./Plans";
+import { Budget } from "./Plans";
+import { Lists, ListForm, ListDetail, ListItemForm } from "./Lists";
 import { More, Information, Backup, Settings } from "./More";
 const tabs = ["Home", "Records", "Add", "Budget", "More"];
 const icons = [House, History, Plus, ChartPie, Menu];
@@ -53,8 +54,10 @@ const pages: Record<string, React.ComponentType> = {
   WalletDetail,
   Wallet: WalletForm,
   Reports,
-  Shopping,
-  Subscriptions,
+  Lists,
+  ListForm,
+  ListDetail,
+  ListItemForm,
   Backup,
   Settings,
 };
@@ -101,8 +104,16 @@ export default function Shell() {
     page === "WalletDetail"
       ? b.wallets.find((x) => x.id === id)?.name || "Wallet"
       : page === "Wallet"
-        ? "Edit wallet"
-        : page;
+        ? b.wallets.some((x) => x.id === id)
+          ? "Edit wallet"
+          : "New wallet"
+        : page === "ListDetail"
+          ? b.lists.find((x) => x.id === id)?.name || "List"
+          : page === "ListForm"
+            ? "New list"
+            : page === "ListItemForm"
+              ? "Add item"
+              : page;
   const presetWallet = req?.wallet
     ? b.wallets.find((x) => x.id === req.wallet)
     : undefined;

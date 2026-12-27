@@ -91,4 +91,5 @@ Never include secrets or personal data. Show the user the message and get their 
 - Keep each component simple and reusable. Give it one responsibility and a small typed interface.
 - Follow the single responsibility principle across screens, persistence and domain services.
 - Follow DRY. Share controls, spacing, colour tokens and money formatting. Calculate balances and reports through the ledger service only.
+- Keep list screens list-first. Show the existing lists or items, with an Add action that navigates to its own add screen. Never put a list and its add/create form on the same screen.
 - Store GHS in integer pesewas. Test transfers, corrections, duplicate submissions and recovery with fictional data.

@@ -3,10 +3,10 @@ import { Platform, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import {
   Check,
+  ChevronRight,
   Copy,
   ChartColumn,
-  ShoppingBasket,
-  CalendarDays,
+  ClipboardList,
   Wallet,
   Settings2,
   ShieldCheck,
@@ -20,19 +20,45 @@ import {
 import { getRandomBytes } from "expo-crypto";
 import { setStringAsync } from "expo-clipboard";
 import { useBook } from "./context";
-import { Book, initial, total } from "./ledger";
-import { Brand, Button, Field, go, Row, s, Section, useAction } from "./ui";
+import { Book, initial, total, upgradeBook } from "./ledger";
+import {
+  Brand,
+  Button,
+  EmptyState,
+  Field,
+  go,
+  Row,
+  s,
+  Section,
+  useAction,
+} from "./ui";
 import { hex, open, seal } from "./vault";
 import { List } from "./Records";
 const links = {
-  Wallets: Wallet,
-  Reports: ChartColumn,
-  Shopping: ShoppingBasket,
-  Subscriptions: CalendarDays,
-  History,
-  Products: Package,
-  About: Info,
-  "Terms of Service": ScrollText,
+  Wallets: {
+    icon: Wallet,
+    sub: "Compare cash, bank and mobile money balances.",
+  },
+  Reports: {
+    icon: ChartColumn,
+    sub: "See where your cedis went by category and over time.",
+  },
+  History: {
+    icon: History,
+    sub: "Review edited and reversed records.",
+  },
+  Products: {
+    icon: Package,
+    sub: "Explore wallets, reports, budgets and custom lists.",
+  },
+  About: {
+    icon: Info,
+    sub: "About PocketLedger and this personal beta.",
+  },
+  "Terms of Service": {
+    icon: ScrollText,
+    sub: "Testing terms, storage and beta limits.",
+  },
 };
 export function More() {
   const { b, lock } = useBook();
@@ -58,16 +84,26 @@ export function More() {
         />
       </View>
       <View style={s.card}>
-        {Object.entries(links).map(([title, icon]) => (
+        <Row
+          icon={ClipboardList}
+          title="Lists"
+          sub={
+            b.lists.length
+              ? b.lists.length + (b.lists.length === 1 ? " list" : " lists")
+              : "Create your own lists"
+          }
+          onPress={() => go("Lists")}
+        />
+        {Object.entries(links).map(([title, { icon, sub }]) => (
           <Row
             key={title}
             title={title}
             icon={icon}
+            sub={sub}
             onPress={() => go(title)}
           />
         ))}
       </View>
-      <Text style={s.sub}>Developed by EnochMK</Text>
     </>
   );
 }
@@ -81,6 +117,16 @@ export function Information() {
         <List
           history
           rows={[...b.history, ...b.records.filter((e) => e.void)]}
+          empty={
+            <EmptyState
+              icon={History}
+              title="No history yet"
+              description="Edits and reversed records are kept here so you can see what changed."
+              actionLabel="View records"
+              actionIcon={ChevronRight}
+              onAction={() => go("Records")}
+            />
+          }
         />
       </>
     );
@@ -107,14 +153,9 @@ export function Information() {
             onPress={() => go("Budget")}
           />
           <Row
-            title="Shopping lists"
-            sub="Compare estimates with your receipts."
-            onPress={() => go("Shopping")}
-          />
-          <Row
-            title="Subscriptions"
-            sub="Keep track of renewals."
-            onPress={() => go("Subscriptions")}
+            title="Custom lists"
+            sub="Create lists for shopping, subscriptions or anything else."
+            onPress={() => go("Lists")}
           />
         </>
       ) : page === "About" ? (
@@ -130,6 +171,9 @@ export function Information() {
             Settings when you want an empty ledger.
           </Text>
           <Button icon={Package} title="Explore products" onPress={() => go("Products")} />
+          <View style={[s.card, { alignItems: "center" }]}>
+            <Text style={s.bold}>Developed by EnochMK</Text>
+          </View>
         </>
       ) : (
         <>
@@ -174,12 +218,22 @@ export function Settings() {
       <Button
         light
         title={b.masked ? "Show balances" : "Hide balances"}
+        description={
+          b.masked
+            ? "Show real amounts across the app again."
+            : "Hide amounts across the app so balances stay private."
+        }
         onPress={() => save({ ...b, masked: !b.masked })}
       />
       {Platform.OS === "android" && (
         <Button
           light
           title={lock ? "Disable device lock" : "Enable device lock"}
+          description={
+            lock
+              ? "Stop asking for fingerprint or device PIN when opening the app."
+              : "Ask for fingerprint or device PIN when opening the app."
+          }
           onPress={toggle}
         />
       )}
@@ -195,6 +249,7 @@ export function Settings() {
       {error}
       <Button
         title="Add category"
+        description="New categories can be used for records, budgets and reports."
         onPress={() =>
           run(() => {
             const n = name.trim();
@@ -210,7 +265,12 @@ export function Settings() {
         This replaces all current data. Back up your records first.
       </Text>
       {!confirm ? (
-        <Button light title="Reset options" onPress={() => C(true)} />
+        <Button
+          light
+          title="Reset options"
+          description="Choose a fresh empty ledger or a fictional demo ledger."
+          onPress={() => C(true)}
+        />
       ) : (
         <>
           {[false, true].map((x) => (
@@ -218,6 +278,11 @@ export function Settings() {
               key={String(x)}
               title={
                 x ? "Replace with demo data" : "Delete data and start empty"
+              }
+              description={
+                x
+                  ? "Loads fictional sample wallets, records and a budget."
+                  : "Clears wallets, records, budgets and lists."
               }
               onPress={() => {
                 save(initial(x));
@@ -294,7 +359,7 @@ export function Backup() {
       <Button
         icon={Check}
         title="Check backup"
-        onPress={() => run(() => P(open(text.trim(), key.trim())))}
+        onPress={() => run(() => P(upgradeBook(open(text.trim(), key.trim()))))}
       />
       {preview && (
         <>
