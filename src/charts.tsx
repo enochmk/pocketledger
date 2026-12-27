@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { PieChart } from "react-native-gifted-charts";
+import { ChartPie } from "lucide-react-native";
 import { useBook } from "./context";
 import {
   colorForCategory,
   colors,
+  EmptyState,
   s,
 } from "./ui";
 
@@ -16,18 +18,32 @@ function Donut({
   centerBottom,
   centerColor,
   onSelect,
+  empty,
 }: {
   data: DonutSlice[];
   centerTop: string;
   centerBottom: string;
   centerColor: string;
   onSelect?: (slice: DonutSlice) => void;
+  empty?: ReactNode;
 }) {
   const { show } = useBook();
   const [focused, setFocused] = useState(-1);
   const total = data.reduce((n, x) => n + x.value, 0);
   if (!total)
-    return <Text style={s.sub}>No records in this period yet.</Text>;
+    return (
+      <>
+        {empty ?? (
+          <EmptyState
+            variant="plain"
+            compact
+            icon={ChartPie}
+            title="No records in this period yet"
+            description="Add a record to see this chart."
+          />
+        )}
+      </>
+    );
   const pct = (v: number) => Math.round((v * 100) / total) + "%";
   const active = focused >= 0 ? data[focused] : undefined;
   return (
@@ -107,11 +123,13 @@ export function FlowDonut({
   expenses,
   onIncome,
   onExpense,
+  empty,
 }: {
   income: number;
   expenses: number;
   onIncome?: () => void;
   onExpense?: () => void;
+  empty?: ReactNode;
 }) {
   const { show } = useBook();
   const data: DonutSlice[] = [
@@ -133,6 +151,17 @@ export function FlowDonut({
         onSelect={(slice) =>
           slice.label === "Income" ? onIncome?.() : onExpense?.()
         }
+        empty={
+          empty ?? (
+            <EmptyState
+              variant="plain"
+              compact
+              icon={ChartPie}
+              title="No activity in this period"
+              description="Add a record to see income and spending here."
+            />
+          )
+        }
       />
     </View>
   );
@@ -142,9 +171,11 @@ export function FlowDonut({
 export function CategoryDonut({
   items,
   onSelect,
+  empty,
 }: {
   items: { name: string; value: number }[];
   onSelect?: (name: string) => void;
+  empty?: ReactNode;
 }) {
   const { show } = useBook();
   const sorted = items.filter((x) => x.value > 0).sort((a, b) => b.value - a.value);
@@ -169,6 +200,17 @@ export function CategoryDonut({
         centerBottom="Total spending"
         centerColor={colors.textPrimary}
         onSelect={(slice) => onSelect?.(slice.label)}
+        empty={
+          empty ?? (
+            <EmptyState
+              variant="plain"
+              compact
+              icon={ChartPie}
+              title="No spending in this period"
+              description="Only expenses and transfer fees count as spending."
+            />
+          )
+        }
       />
     </View>
   );

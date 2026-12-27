@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -12,6 +12,7 @@ import {
   ScrollView,
   Platform,
   StyleSheet,
+  type TextInputInstance,
 } from "react-native";
 import { router } from "expo-router";
 import {
@@ -19,10 +20,12 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Plus,
   type LucideIcon,
 } from "lucide-react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { format, type Wallet } from "./ledger";
+import { LinearGradient } from "expo-linear-gradient";
+import { format, type Wallet, type WalletColor } from "./ledger";
 
 /** Semantic design tokens. Components should reference meaning, not hues. */
 export const colors = {
@@ -114,11 +117,28 @@ export function categoryGradient(name: string): [string, string] {
       .join("");
   return [c, light];
 }
-/** Brand accent gradient stops for a wallet card, keyed by provider name. */
+/** Wallet colour palette; each option doubles as a gradient preview indicator. */
+export const walletColorOptions: {
+  key: WalletColor;
+  label: string;
+  colors: [string, string];
+}[] = [
+  { key: "indigo", label: "Indigo", colors: ["#2A187B", "#4B2FBF"] },
+  { key: "emerald", label: "Emerald", colors: ["#0B7A55", "#71F1C9"] },
+  { key: "ocean", label: "Ocean", colors: ["#1B4F9C", "#2A5BD7"] },
+  { key: "amber", label: "Amber", colors: ["#F5B301", "#D98E00"] },
+  { key: "crimson", label: "Crimson", colors: ["#D92632", "#A3151F"] },
+  { key: "violet", label: "Violet", colors: ["#5F3DC4", "#845EF7"] },
+  { key: "rose", label: "Rose", colors: ["#A61E4D", "#E64980"] },
+  { key: "teal", label: "Teal", colors: ["#0B7285", "#22B8CF"] },
+];
+/** Gradient stops for a wallet card, from its selected colour. */
 export function walletAccent(
-  w: Pick<Wallet, "name" | "green">,
+  w: Pick<Wallet, "color"> & { name?: string; green?: boolean },
 ): [string, string] {
-  const n = w.name.toLowerCase();
+  const selected = walletColorOptions.find((c) => c.key === w.color);
+  if (selected) return selected.colors;
+  const n = (w.name ?? "").toLowerCase();
   if (n.includes("mtn")) return ["#F5B301", "#D98E00"];
   if (n.includes("telecel")) return ["#D92632", "#A3151F"];
   if (n.includes("airteltigo")) return ["#1B4F9C", "#2A5BD7"];
@@ -208,31 +228,36 @@ export function Brand() {
       >
         PocketLedger
       </Text>
-      <Text style={{ color: mint }}>Developed by EnochMK</Text>
     </View>
   );
 }
 export function Button({
   title,
+  description,
   onPress,
   light = false,
+  danger = false,
   icon: Icon,
 }: {
   title: string;
+  description?: string;
   onPress: () => void;
   light?: boolean;
+  danger?: boolean;
   icon?: LucideIcon;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityHint={description}
       onPress={onPress}
       style={({ pressed }) => ({
         opacity: pressed ? 0.65 : 1,
         padding: 16,
-        backgroundColor: light ? pale : purple,
+        backgroundColor: light ? pale : danger ? colors.statusDanger : purple,
         borderRadius: 16,
         alignItems: "center",
+        gap: description ? 4 : 0,
       })}
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -241,7 +266,179 @@ export function Button({
           {title}
         </Text>
       </View>
+      {!!description && (
+        <Text
+          style={{
+            color: light ? muted : "#FFFFFFCC",
+            fontSize: 13,
+            lineHeight: 18,
+            textAlign: "center",
+          }}
+        >
+          {description}
+        </Text>
+      )}
     </Pressable>
+  );
+}
+/** Friendly placeholder for screens and cards with nothing to show yet. */
+export function EmptyState({
+  icon: Icon,
+  title,
+  description,
+  actionLabel,
+  onAction,
+  actionIcon: ActionIcon = Plus,
+  variant = "card",
+  compact = false,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description?: string;
+  actionLabel?: string;
+  onAction?: () => void;
+  actionIcon?: LucideIcon;
+  variant?: "card" | "plain";
+  compact?: boolean;
+}) {
+  const content = (
+    <>
+      <View
+        style={{
+          width: compact ? 64 : 84,
+          height: compact ? 64 : 84,
+          borderRadius: compact ? 32 : 42,
+          backgroundColor: colors.surfaceSunken,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <View
+          style={{
+            width: compact ? 44 : 58,
+            height: compact ? 44 : 58,
+            borderRadius: compact ? 22 : 29,
+            backgroundColor: colors.surface,
+            alignItems: "center",
+            justifyContent: "center",
+            shadowColor: colors.brandPrimary,
+            shadowOpacity: 0.14,
+            shadowRadius: 8,
+            shadowOffset: { width: 0, height: 4 },
+            elevation: 3,
+          }}
+        >
+          <Icon
+            color={colors.brandPrimary}
+            size={compact ? 21 : 27}
+            strokeWidth={2.1}
+          />
+        </View>
+        <View
+          style={{
+            position: "absolute",
+            top: compact ? 8 : 11,
+            right: compact ? 8 : 11,
+            width: compact ? 9 : 12,
+            height: compact ? 9 : 12,
+            borderRadius: compact ? 5 : 6,
+            backgroundColor: colors.brandAccent,
+            borderWidth: 2,
+            borderColor: colors.surfaceSunken,
+          }}
+        />
+      </View>
+      <View style={{ alignItems: "center", gap: 5 }}>
+        <Text
+          accessibilityRole="header"
+          style={{
+            fontSize: compact ? 16 : 18,
+            fontWeight: "800",
+            color: colors.textPrimary,
+            letterSpacing: -0.3,
+            textAlign: "center",
+          }}
+        >
+          {title}
+        </Text>
+        {!!description && (
+          <Text
+            style={[
+              s.sub,
+              { textAlign: "center", maxWidth: compact ? 270 : 310 },
+            ]}
+          >
+            {description}
+          </Text>
+        )}
+      </View>
+      {!!actionLabel && !!onAction && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={onAction}
+          style={({ pressed }) => ({
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 8,
+            backgroundColor: colors.brandPrimary,
+            paddingHorizontal: compact ? 18 : 22,
+            paddingVertical: compact ? 12 : 14,
+            borderRadius: 16,
+            marginTop: 2,
+            opacity: pressed ? 0.75 : 1,
+            shadowColor: colors.brandPrimary,
+            shadowOpacity: 0.22,
+            shadowRadius: 10,
+            shadowOffset: { width: 0, height: 5 },
+            elevation: 4,
+          })}
+        >
+          <ActionIcon
+            color={colors.textOnBrand}
+            size={compact ? 16 : 18}
+            strokeWidth={2.4}
+          />
+          <Text
+            style={{
+              color: colors.textOnBrand,
+              fontWeight: "700",
+              fontSize: compact ? 14 : 15,
+            }}
+          >
+            {actionLabel}
+          </Text>
+        </Pressable>
+      )}
+    </>
+  );
+  if (variant === "plain")
+    return (
+      <View
+        style={{
+          alignItems: "center",
+          paddingVertical: compact ? 8 : 14,
+          paddingHorizontal: 8,
+          gap: compact ? 10 : 14,
+        }}
+      >
+        {content}
+      </View>
+    );
+  return (
+    <View
+      style={[
+        s.card,
+        {
+          alignItems: "center",
+          paddingVertical: compact ? 20 : 28,
+          paddingHorizontal: 20,
+          gap: compact ? 10 : 14,
+        },
+      ]}
+    >
+      {content}
+    </View>
   );
 }
 /** Progress segments + label for multi-step flows. */
@@ -381,6 +578,7 @@ export function Field({
   placeholder,
   multi = false,
   icon: Icon,
+  inputRef,
 }: {
   label: string;
   value: string;
@@ -389,6 +587,7 @@ export function Field({
   placeholder?: string;
   multi?: boolean;
   icon?: LucideIcon;
+  inputRef?: React.Ref<TextInputInstance>;
 }) {
   const hint =
     placeholder ??
@@ -412,6 +611,7 @@ export function Field({
           <Icon color={purple} size={19} style={{ marginTop: multi ? 2 : 0 }} />
         )}
         <TextInput
+          ref={inputRef}
           accessibilityLabel={label}
           value={value}
           onChangeText={set}
@@ -459,6 +659,137 @@ export function Pick({
         </Pressable>
       ))}
     </ScrollView>
+  );
+}
+/** Grid of labelled icon choices with radio semantics. */
+export function IconPicker<T extends string>({
+  label,
+  options,
+  value,
+  set,
+}: {
+  label?: string;
+  options: { key: T; label: string; Icon: LucideIcon }[];
+  value: T;
+  set: (v: T) => void;
+}) {
+  return (
+    <View style={{ gap: 8 }}>
+      {!!label && <Text style={s.sub}>{label}</Text>}
+      <View
+        accessibilityRole="radiogroup"
+        style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}
+      >
+        {options.map(({ key, label: name, Icon }) => {
+          const selected = key === value;
+          return (
+            <Pressable
+              key={key}
+              accessibilityRole="radio"
+              accessibilityLabel={name}
+              accessibilityState={{ selected }}
+              onPress={() => set(key)}
+              style={({ pressed }) => ({
+                flexBasis: "22%",
+                flexGrow: 1,
+                minHeight: 68,
+                paddingVertical: 10,
+                paddingHorizontal: 4,
+                borderRadius: 16,
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 5,
+                backgroundColor: selected ? purple : pale,
+                opacity: pressed ? 0.7 : 1,
+              })}
+            >
+              <Icon color={selected ? "white" : purple} size={22} />
+              <Text
+                style={{
+                  color: selected ? "white" : purple,
+                  fontSize: 11,
+                  fontWeight: "600",
+                  textAlign: "center",
+                }}
+              >
+                {name}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+/** Gradient colour swatches; the ring and check mark show the selection. */
+export function ColorPicker<T extends string>({
+  label,
+  options,
+  value,
+  set,
+}: {
+  label?: string;
+  options: { key: T; label: string; colors: [string, string] }[];
+  value: T;
+  set: (v: T) => void;
+}) {
+  const current = options.find((o) => o.key === value);
+  return (
+    <View style={{ gap: 8 }}>
+      {!!label && (
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <Text style={[s.sub, { flex: 1 }]}>{label}</Text>
+          {!!current && (
+            <Text style={[s.sub, { color: purple, fontWeight: "600" }]}>
+              {current.label}
+            </Text>
+          )}
+        </View>
+      )}
+      <View
+        accessibilityRole="radiogroup"
+        style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}
+      >
+        {options.map(({ key, label: name, colors }) => {
+          const selected = key === value;
+          return (
+            <Pressable
+              key={key}
+              accessibilityRole="radio"
+              accessibilityLabel={name}
+              accessibilityState={{ selected }}
+              onPress={() => set(key)}
+              hitSlop={3}
+              style={({ pressed }) => ({
+                width: 42,
+                height: 42,
+                borderRadius: 21,
+                borderWidth: 2,
+                borderColor: selected ? purple : "transparent",
+                alignItems: "center",
+                justifyContent: "center",
+                opacity: pressed ? 0.7 : 1,
+              })}
+            >
+              <LinearGradient
+                colors={colors}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 16,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                {selected && <Check color="white" size={15} strokeWidth={3} />}
+              </LinearGradient>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
   );
 }
 function parseDate(value: string) {
@@ -578,25 +909,80 @@ export function DateField({
 }
 /** Equal-width segmented selector with a sliding selected pill. */
 export function Segmented({
+  label,
   options,
   value,
   set,
 }: {
+  label?: string;
   options: string[];
   value: string;
   set: (v: string) => void;
 }) {
+  const gap = 4;
+  const index = Math.max(0, options.indexOf(value));
+  const [track, setTrack] = useState(0);
+  const [anim] = useState(() => new Animated.Value(index));
+  const last = useRef(index);
+  useEffect(() => {
+    if (last.current === index) return;
+    last.current = index;
+    let cancelled = false;
+    AccessibilityInfo.isReduceMotionEnabled().then((reduced) => {
+      if (cancelled) return;
+      if (reduced) anim.setValue(index);
+      else
+        Animated.spring(anim, {
+          toValue: index,
+          friction: 9,
+          tension: 80,
+          useNativeDriver: Platform.OS !== "web",
+        }).start();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [anim, index]);
+  const segment =
+    options.length && track
+      ? (track - 8 - gap * (options.length - 1)) / options.length
+      : 0;
+  const step = segment + gap;
   return (
     <View
       accessibilityRole="radiogroup"
+      accessibilityLabel={label}
+      onLayout={(e) => setTrack(e.nativeEvent.layout.width)}
       style={{
         flexDirection: "row",
         backgroundColor: pale,
         borderRadius: 16,
         padding: 4,
-        gap: 4,
+        gap,
       }}
     >
+      {segment > 0 && (
+        <Animated.View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            top: 4,
+            bottom: 4,
+            left: 4,
+            width: segment,
+            borderRadius: 12,
+            backgroundColor: purple,
+            transform: [
+              {
+                translateX: anim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0, step],
+                }),
+              },
+            ],
+          }}
+        />
+      )}
       {options.map((x) => {
         const selected = value === x;
         return (
@@ -609,7 +995,6 @@ export function Segmented({
               flex: 1,
               paddingVertical: 11,
               borderRadius: 12,
-              backgroundColor: selected ? purple : "transparent",
               alignItems: "center",
             }}
           >
@@ -626,6 +1011,125 @@ export function Segmented({
           </Pressable>
         );
       })}
+    </View>
+  );
+}
+/** Slides the whole section horizontally when `value` changes. */
+export function Slide({
+  value,
+  options,
+  children,
+  style,
+}: {
+  value: string;
+  options?: string[];
+  children: React.ReactNode;
+  style?: React.ComponentProps<typeof View>["style"];
+}) {
+  const [width, setWidth] = useState(0);
+  const [view, setView] = useState<{
+    key: string;
+    node: React.ReactNode;
+    prev: React.ReactNode | null;
+    dir: 1 | -1;
+    anim: Animated.Value;
+  }>(() => ({
+    key: value,
+    node: children,
+    prev: null,
+    dir: 1,
+    anim: new Animated.Value(1),
+  }));
+  if (view.key !== value) {
+    const from = options ? options.indexOf(view.key) : -1;
+    const to = options ? options.indexOf(value) : -1;
+    setView({
+      key: value,
+      node: children,
+      prev: view.node,
+      dir: from >= 0 && to >= 0 && to < from ? -1 : 1,
+      anim: new Animated.Value(0),
+    });
+  } else if (view.node !== children) {
+    setView({ ...view, node: children });
+  }
+  const { prev, dir, anim } = view;
+  useEffect(() => {
+    if (!prev) return;
+    const finish = () =>
+      setView((v) => (v.anim === anim ? { ...v, prev: null } : v));
+    let cancelled = false;
+    const animation = Animated.timing(anim, {
+      toValue: 1,
+      duration: 280,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: Platform.OS !== "web",
+    });
+    AccessibilityInfo.isReduceMotionEnabled().then((reduced) => {
+      if (cancelled) return;
+      if (reduced || !width) finish();
+      else animation.start(({ finished }) => finished && finish());
+    });
+    return () => {
+      cancelled = true;
+      animation.stop();
+    };
+  }, [anim, prev, width]);
+  return (
+    <View
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+      style={[{ gap: 16, overflow: "hidden" }, style]}
+    >
+      {!!prev && (
+        <Animated.View
+          key="out"
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            opacity: anim.interpolate({
+              inputRange: [0, 1],
+              outputRange: [0.5, 0],
+            }),
+            transform: [
+              {
+                translateX: anim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0, -dir * width],
+                }),
+              },
+            ],
+          }}
+        >
+          {prev}
+        </Animated.View>
+      )}
+      <Animated.View
+        key="in"
+        style={{
+          gap: 16,
+          opacity: prev
+            ? anim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0, 1],
+              })
+            : 1,
+          transform: [
+            {
+              translateX: prev
+                ? anim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [dir * width, 0],
+                  })
+                : 0,
+            },
+          ],
+        }}
+      >
+        {view.node}
+      </Animated.View>
     </View>
   );
 }
@@ -674,6 +1178,8 @@ export function Row({
   green = false,
   tint,
   dot,
+  actions,
+  onAction,
 }: {
   icon?: LucideIcon;
   title: string;
@@ -685,11 +1191,18 @@ export function Row({
   tint?: string;
   /** Category colour dot shown before the title. */
   dot?: string;
+  /** Extra screen-reader actions offered on the row. */
+  actions?: { name: string; label: string }[];
+  onAction?: (name: string) => void;
 }) {
   return (
     <Pressable
       disabled={!onPress}
       onPress={onPress}
+      accessibilityActions={actions}
+      onAccessibilityAction={(event) =>
+        onAction?.(event.nativeEvent.actionName)
+      }
       style={({ pressed }) => [
         s.row,
         { opacity: pressed ? 0.55 : 1, minHeight: 54 },
