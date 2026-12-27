@@ -44,6 +44,7 @@ import { Lists, ListForm, ListDetail, ListItemForm } from "./Lists";
 import { More, Information, Backup, Settings } from "./More";
 const tabs = ["Home", "Records", "Add", "Budget", "More"];
 const icons = [House, History, Plus, ChartPie, Menu];
+const isAndroid = Platform.OS === "android";
 const pages: Record<string, React.ComponentType> = {
   Home,
   Records,
@@ -72,7 +73,11 @@ export default function Shell() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [req, setReq] = useState<(QuickAddRequest & { nonce: number }) | null>(null);
   const [plus] = useState(() => new Animated.Value(0));
+  const [tabBarHeight, setTabBarHeight] = useState(60);
   const snapPoints = useMemo(() => ["42%", "92%"], []);
+  const tabItems = tabs
+    .map((label, i) => ({ label, Icon: icons[i] }))
+    .filter((item) => !isAndroid || item.label !== "Add");
   const openAdd = useCallback((r: QuickAddRequest = {}) => {
     setReq({ ...r, nonce: Date.now() });
     setTimeout(() => sheetRef.current?.present(), 60);
@@ -149,7 +154,7 @@ export default function Shell() {
           contentContainerStyle={{
             paddingHorizontal: 18,
             paddingTop: 6,
-            paddingBottom: 48,
+            paddingBottom: isAndroid ? 112 : 48,
           }}
         >
           <Fade>
@@ -157,20 +162,25 @@ export default function Shell() {
           </Fade>
         </ScrollView>
         <View
+          onLayout={
+            isAndroid
+              ? (e) => setTabBarHeight(e.nativeEvent.layout.height)
+              : undefined
+          }
           style={{
             flexDirection: "row",
             backgroundColor: "white",
             paddingVertical: 10,
           }}
         >
-          {tabs.map((x, i) => {
-            const Icon = icons[i],
-              color = x === page ? purple : muted;
+          {tabItems.map(({ label, Icon }) => {
+            const isAdd = label === "Add",
+              color = label === page ? purple : muted;
             return (
               <Pressable
-                key={x}
-                accessibilityLabel={x}
-                testID={i === 2 ? "quick-add" : undefined}
+                key={label}
+                accessibilityLabel={label}
+                testID={isAdd ? "quick-add" : undefined}
                 style={{
                   flex: 1,
                   alignItems: "center",
@@ -178,14 +188,16 @@ export default function Shell() {
                   gap: 4,
                 }}
                 onPress={() => {
-                  if (x === "Add") {
+                  if (isAdd) {
                     if (sheetOpen) sheetRef.current?.dismiss();
                     else openAdd();
-                  } else if (x !== page)
-                    router.navigate(x === "Home" ? "/" : (("/" + x) as any));
+                  } else if (label !== page)
+                    router.navigate(
+                      label === "Home" ? "/" : (("/" + label) as any),
+                    );
                 }}
               >
-                {i === 2 ? (
+                {isAdd ? (
                   <Animated.View
                     style={{
                       backgroundColor: purple,
@@ -215,7 +227,7 @@ export default function Shell() {
                   <>
                     <Icon color={color} size={22} />
                     <Text style={{ fontSize: 12, fontWeight: "600", color }}>
-                      {x}
+                      {label}
                     </Text>
                   </>
                 )}
@@ -223,6 +235,51 @@ export default function Shell() {
             );
           })}
         </View>
+        {isAndroid && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={sheetOpen ? "Close new record" : "Add record"}
+            testID="quick-add"
+            onPress={() => {
+              if (sheetOpen) sheetRef.current?.dismiss();
+              else openAdd();
+            }}
+            style={({ pressed }) => ({
+              position: "absolute",
+              right: 18,
+              bottom: tabBarHeight + 16,
+              width: 60,
+              height: 60,
+              borderRadius: 30,
+              backgroundColor: purple,
+              borderWidth: 4,
+              borderColor: "white",
+              alignItems: "center",
+              justifyContent: "center",
+              shadowColor: purple,
+              shadowOpacity: 0.35,
+              shadowRadius: 10,
+              shadowOffset: { width: 0, height: 6 },
+              elevation: 12,
+              opacity: pressed ? 0.85 : 1,
+            })}
+          >
+            <Animated.View
+              style={{
+                transform: [
+                  {
+                    rotate: plus.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: ["0deg", "45deg"],
+                    }),
+                  },
+                ],
+              }}
+            >
+              <Plus color={mint} size={28} />
+            </Animated.View>
+          </Pressable>
+        )}
       </KeyboardAvoidingView>
       <BottomSheetModal
         ref={sheetRef}
